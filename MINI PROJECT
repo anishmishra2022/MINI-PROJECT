@@ -1,0 +1,461 @@
+// FILE: pom.xml
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.example</groupId>
+    <artifactId>student-management</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+
+    <properties>
+        <java.version>17</java.version>
+        <spring.boot.version>3.2.0</spring.boot.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+            <version>${spring.boot.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <version>${spring.boot.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+
+
+// FILE: src/main/resources/application.properties
+spring.datasource.url=jdbc:h2:mem:studentdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+spring.datasource.username=sa
+spring.datasource.password=
+spring.jpa.hibernate.ddl-auto=update
+spring.h2.console.enabled=true
+spring.h2.console.path=/h2-console
+logging.level.org.hibernate.SQL=DEBUG
+
+
+// FILE: src/main/java/com/example/studentmanagement/StudentManagementApplication.java
+package com.example.studentmanagement;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+
+import com.example.studentmanagement.entity.Course;
+import com.example.studentmanagement.entity.Student;
+import com.example.studentmanagement.repository.CourseRepository;
+import com.example.studentmanagement.repository.StudentRepository;
+
+@SpringBootApplication
+public class StudentManagementApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(StudentManagementApplication.class, args);
+    }
+
+    // Seed demo data
+    @Bean
+    CommandLineRunner init(StudentRepository studentRepo, CourseRepository courseRepo) {
+        return args -> {
+            Course c1 = new Course(null, "Data Structures", "CS" , 3000.0);
+            Course c2 = new Course(null, "Database Systems", "CS" , 3500.0);
+            courseRepo.save(c1);
+            courseRepo.save(c2);
+
+            Student s1 = new Student(null, "Anish Mishra", "anish@example.com", 0.0);
+            Student s2 = new Student(null, "Riya Sharma", "riya@example.com", 0.0);
+            studentRepo.save(s1);
+            studentRepo.save(s2);
+        };
+    }
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/entity/Student.java
+package com.example.studentmanagement.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.util.HashSet;
+import java.util.Set;
+
+@Entity
+@Table(name = "students")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class Student {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String name;
+
+    @Column(unique = true)
+    private String email;
+
+    // balance represents total paid minus refunds (for demo)
+    private Double balance = 0.0;
+
+    @OneToMany(mappedBy = "student", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<Enrollment> enrollments = new HashSet<>();
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/entity/Course.java
+package com.example.studentmanagement.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.util.HashSet;
+import java.util.Set;
+
+@Entity
+@Table(name = "courses")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class Course {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String title;
+    private String department;
+    private Double fee;
+
+    @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<Enrollment> enrollments = new HashSet<>();
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/entity/Enrollment.java
+package com.example.studentmanagement.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Table(name = "enrollments")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class Enrollment {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "student_id")
+    private Student student;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "course_id")
+    private Course course;
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/entity/Payment.java
+package com.example.studentmanagement.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "payments")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class Payment {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private Double amount;
+
+    // 'PAYMENT' or 'REFUND'
+    private String type;
+
+    private LocalDateTime timestamp;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "student_id")
+    private Student student;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "course_id", nullable = true)
+    private Course course; // optional - payment may be general
+
+    @PrePersist
+    public void prePersist() {
+        if (timestamp == null) timestamp = LocalDateTime.now();
+    }
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/repository/StudentRepository.java
+package com.example.studentmanagement.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import com.example.studentmanagement.entity.Student;
+
+public interface StudentRepository extends JpaRepository<Student, Long> {
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/repository/CourseRepository.java
+package com.example.studentmanagement.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import com.example.studentmanagement.entity.Course;
+
+public interface CourseRepository extends JpaRepository<Course, Long> {
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/repository/EnrollmentRepository.java
+package com.example.studentmanagement.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import com.example.studentmanagement.entity.Enrollment;
+
+public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/repository/PaymentRepository.java
+package com.example.studentmanagement.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import com.example.studentmanagement.entity.Payment;
+
+public interface PaymentRepository extends JpaRepository<Payment, Long> {
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/service/StudentService.java
+package com.example.studentmanagement.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.example.studentmanagement.entity.Course;
+import com.example.studentmanagement.entity.Enrollment;
+import com.example.studentmanagement.entity.Payment;
+import com.example.studentmanagement.entity.Student;
+import com.example.studentmanagement.repository.CourseRepository;
+import com.example.studentmanagement.repository.EnrollmentRepository;
+import com.example.studentmanagement.repository.PaymentRepository;
+import com.example.studentmanagement.repository.StudentRepository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Service
+public class StudentService {
+
+    private final StudentRepository studentRepo;
+    private final CourseRepository courseRepo;
+    private final EnrollmentRepository enrollmentRepo;
+    private final PaymentRepository paymentRepo;
+
+    public StudentService(StudentRepository studentRepo, CourseRepository courseRepo,
+                          EnrollmentRepository enrollmentRepo, PaymentRepository paymentRepo) {
+        this.studentRepo = studentRepo;
+        this.courseRepo = courseRepo;
+        this.enrollmentRepo = enrollmentRepo;
+        this.paymentRepo = paymentRepo;
+    }
+
+    // CRUD - Students
+    public Student createStudent(Student s) { return studentRepo.save(s); }
+    public List<Student> getAllStudents() { return studentRepo.findAll(); }
+    public Optional<Student> getStudent(Long id) { return studentRepo.findById(id); }
+    public Student updateStudent(Long id, Student updated) {
+        return studentRepo.findById(id).map(s -> {
+            s.setName(updated.getName());
+            s.setEmail(updated.getEmail());
+            return studentRepo.save(s);
+        }).orElseThrow(() -> new RuntimeException("Student not found"));
+    }
+    public void deleteStudent(Long id) { studentRepo.deleteById(id); }
+
+    // Enroll in course
+    @Transactional
+    public Enrollment enroll(Long studentId, Long courseId) {
+        Student s = studentRepo.findById(studentId).orElseThrow(() -> new RuntimeException("Student not found"));
+        Course c = courseRepo.findById(courseId).orElseThrow(() -> new RuntimeException("Course not found"));
+
+        Enrollment e = new Enrollment();
+        e.setStudent(s);
+        e.setCourse(c);
+        Enrollment saved = enrollmentRepo.save(e);
+        s.getEnrollments().add(saved);
+        c.getEnrollments().add(saved);
+        studentRepo.save(s);
+        courseRepo.save(c);
+        return saved;
+    }
+
+    // Fee payment - transactional (important for consistency)
+    @Transactional
+    public Payment payFee(Long studentId, Long courseId, Double amount) {
+        Student s = studentRepo.findById(studentId).orElseThrow(() -> new RuntimeException("Student not found"));
+        Course c = courseRepo.findById(courseId).orElseThrow(() -> new RuntimeException("Course not found"));
+
+        if (amount <= 0) throw new RuntimeException("Amount must be positive");
+
+        Payment p = new Payment();
+        p.setAmount(amount);
+        p.setType("PAYMENT");
+        p.setStudent(s);
+        p.setCourse(c);
+
+        // Update student balance
+        s.setBalance(s.getBalance() + amount);
+
+        paymentRepo.save(p);
+        studentRepo.save(s);
+
+        return p;
+    }
+
+    // Refund - also transactional: if anything fails, rollback
+    @Transactional
+    public Payment refund(Long studentId, Long paymentId) {
+        Student s = studentRepo.findById(studentId).orElseThrow(() -> new RuntimeException("Student not found"));
+        Payment original = paymentRepo.findById(paymentId).orElseThrow(() -> new RuntimeException("Payment not found"));
+
+        if (!original.getStudent().getId().equals(studentId)) throw new RuntimeException("Payment doesn't belong to student");
+        if (original.getType().equals("REFUND")) throw new RuntimeException("Cannot refund a refund");
+
+        Payment r = new Payment();
+        r.setAmount(-original.getAmount());
+        r.setType("REFUND");
+        r.setStudent(s);
+        r.setCourse(original.getCourse());
+
+        // Update balance
+        s.setBalance(s.getBalance() - original.getAmount());
+
+        paymentRepo.save(r);
+        studentRepo.save(s);
+        return r;
+    }
+
+    // Courses
+    public Course createCourse(Course c) { return courseRepo.save(c); }
+    public List<Course> getAllCourses() { return courseRepo.findAll(); }
+}
+
+
+// FILE: src/main/java/com/example/studentmanagement/controller/StudentController.java
+package com.example.studentmanagement.controller;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import com.example.studentmanagement.entity.Course;
+import com.example.studentmanagement.entity.Enrollment;
+import com.example.studentmanagement.entity.Payment;
+import com.example.studentmanagement.entity.Student;
+import com.example.studentmanagement.service.StudentService;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+public class StudentController {
+    private final StudentService service;
+
+    public StudentController(StudentService service) { this.service = service; }
+
+    // Students
+    @PostMapping("/students")
+    public ResponseEntity<Student> createStudent(@RequestBody Student s){ return ResponseEntity.ok(service.createStudent(s)); }
+
+    @GetMapping("/students")
+    public ResponseEntity<List<Student>> listStudents(){ return ResponseEntity.ok(service.getAllStudents()); }
+
+    @GetMapping("/students/{id}")
+    public ResponseEntity<Student> getStudent(@PathVariable Long id){ return service.getStudent(id).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build()); }
+
+    @PutMapping("/students/{id}")
+    public ResponseEntity<Student> updateStudent(@PathVariable Long id, @RequestBody Student s){ return ResponseEntity.ok(service.updateStudent(id, s)); }
+
+    @DeleteMapping("/students/{id}")
+    public ResponseEntity<Void> deleteStudent(@PathVariable Long id){ service.deleteStudent(id); return ResponseEntity.noContent().build(); }
+
+    // Courses
+    @PostMapping("/courses")
+    public ResponseEntity<Course> createCourse(@RequestBody Course c){ return ResponseEntity.ok(service.createCourse(c)); }
+
+    @GetMapping("/courses")
+    public ResponseEntity<List<Course>> listCourses(){ return ResponseEntity.ok(service.getAllCourses()); }
+
+    // Enrollment
+    @PostMapping("/students/{sid}/enroll/{cid}")
+    public ResponseEntity<Enrollment> enroll(@PathVariable Long sid, @PathVariable Long cid){ return ResponseEntity.ok(service.enroll(sid, cid)); }
+
+    // Payments
+    @PostMapping("/students/{sid}/pay/{cid}")
+    public ResponseEntity<Payment> payFee(@PathVariable Long sid, @PathVariable Long cid, @RequestParam Double amount){ return ResponseEntity.ok(service.payFee(sid, cid, amount)); }
+
+    // Refund
+    @PostMapping("/students/{sid}/refund/{paymentId}")
+    public ResponseEntity<Payment> refund(@PathVariable Long sid, @PathVariable Long paymentId){ return ResponseEntity.ok(service.refund(sid, paymentId)); }
+}
+
+
+// FILE: README.md
+# Online Student Management System (Spring Boot + Hibernate)
+
+## Overview
+Simple demo project that uses Spring Boot + Spring Data JPA (Hibernate) to manage students, courses, enrollments, and payments. Transactional behavior is demonstrated in `StudentService.payFee` and `StudentService.refund`.
+
+## Run
+1. Install JDK 17 and Maven.
+2. Build: `mvn clean package`
+3. Run: `mvn spring-boot:run`
+4. H2 console: http://localhost:8080/h2-console (JDBC URL: `jdbc:h2:mem:studentdb`)
+
+## API Examples
+- Create student: `POST /api/students` body JSON `{ "name":"X", "email":"x@x.com" }`
+- List courses: `GET /api/courses`
+- Enroll: `POST /api/students/{sid}/enroll/{cid}`
+- Pay: `POST /api/students/{sid}/pay/{cid}?amount=3000`
+- Refund: `POST /api/students/{sid}/refund/{paymentId}`
+
+
+// END OF FILES
